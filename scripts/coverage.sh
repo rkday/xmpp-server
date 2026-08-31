@@ -7,4 +7,4 @@ cargo llvm-cov \
     --ignore-filename-regex '(^|/)src/main\.rs$' \
     --fail-under-lines 100
 
-cargo llvm-cov report --format lcov
+cargo llvm-cov report --lcov --output-path coverage.lcov
