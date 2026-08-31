@@ -1,7 +1,7 @@
 ## xmpp-server
 
-A minimal Tokio TCP server that listens on port `5222`, accepts an XMPP XML stream, prints the
-first XML element it receives from each connection, and then closes that connection.
+A minimal Tokio TCP server that listens on port `5222`, accepts an XMPP XML stream, and handles a
+basic SASL authentication flow.
 
 Run it with:
 
@@ -10,10 +10,17 @@ cargo run
 ```
 
 The server uses the requested domain as its response `from` value and generates a unique stream
-ID. It logs the received stream header, sent stream header, sent stream features, and first
-received XML element. It then closes the connection. Authentication and other protocol handling
-are not implemented yet; `PLAIN` is advertised only as a placeholder so clients receive valid
-stream features.
+ID. It advertises SASL `PLAIN`, validates the authcid/password through an `AuthBackend`, sends the
+SASL result, resets the stream, advertises resource binding, and replies to a bind request. The
+default `StubAuthBackend` accepts any username/password pair and is intended for development only;
+applications can use `handle_connection_with_auth` with their own backend.
+
+After binding, the server keeps the authenticated connection open and logs later stanzas, but does
+not route or answer them yet.
+
+`PLAIN` sends passwords in cleartext, so this development flow should only be used over a trusted
+local connection until TLS is added. The executable also logs raw TCP XML chunks in both directions
+to make protocol debugging easier; those logs include the base64-encoded authentication payload.
 
 ## Coverage
 

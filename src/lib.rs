@@ -1,5 +1,9 @@
-use futures::StreamExt;
+mod auth;
+
+pub use auth::{AuthBackend, AuthBackendError, StubAuthBackend};
+
 use std::borrow::Cow;
+use std::sync::Arc;
 use tokio::io::{AsyncBufRead, AsyncWrite};
 use tokio_xmpp::{
     parsers::{ns, stream_features::StreamFeatures},
@@ -7,17 +11,34 @@ use tokio_xmpp::{
 };
 use uuid::Uuid;
 
-/// Accept an XMPP XML stream, log its handshake and first packet, then close it.
+/// Accept an XMPP XML stream using the permissive development backend.
 pub async fn handle_connection<Io>(
     stream: Io,
     peer: std::net::SocketAddr,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
+) -> Result<(), AuthBackendError>
+where
+    Io: AsyncBufRead + AsyncWrite + Send + Unpin + 'static,
+{
+    handle_connection_with_auth(stream, peer, Arc::new(StubAuthBackend)).await
+}
+
+/// Accept an XMPP XML stream and authenticate it with `backend`.
+pub async fn handle_connection_with_auth<Io>(
+    stream: Io,
+    peer: std::net::SocketAddr,
+    backend: Arc<dyn AuthBackend>,
+) -> Result<(), AuthBackendError>
 where
     Io: AsyncBufRead + AsyncWrite + Send + Unpin + 'static,
 {
     let accepted = accept_stream(stream, ns::DEFAULT_NS, Timeouts::default()).await?;
     let incoming_header = accepted.header();
     println!("received packet from {peer}: stream header {incoming_header:?}");
+    let server_domain = incoming_header
+        .to
+        .as_deref()
+        .unwrap_or("localhost")
+        .to_owned();
 
     let header = response_header(incoming_header);
     println!("sent packet to {peer}: stream header {header:?}");
@@ -25,18 +46,14 @@ where
 
     let features = stream_features();
     println!("sent packet to {peer}: stream features {features:?}");
-    let mut stream = pending_features
+    let stream = pending_features
         .send_features::<tokio_xmpp::minidom::Element>(&features)
         .await?;
 
-    if let Some(message) = stream.next().await {
-        println!("message from {peer}: {message:?}");
-    }
-
-    Ok(())
+    auth::handle_stream(stream, backend, &server_domain, peer).await
 }
 
-fn response_header(incoming: StreamHeader<'_>) -> StreamHeader<'static> {
+pub(crate) fn response_header(incoming: StreamHeader<'_>) -> StreamHeader<'static> {
     let server_domain = incoming.to.as_deref().unwrap_or("localhost").to_owned();
     let client_address = incoming
         .from
