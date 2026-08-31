@@ -1,7 +1,7 @@
 ## xmpp-server
 
-A minimal Tokio TCP server that listens on port `5222`, prints the first message it receives
-from each connection, and then closes that connection.
+A minimal Tokio TCP server that listens on port `5222`, accepts an XMPP XML stream, prints the
+first XML element it receives from each connection, and then closes that connection.
 
 Run it with:
 
@@ -9,5 +9,8 @@ Run it with:
 cargo run
 ```
 
-The server accepts multiple connections concurrently. It currently treats the first read from a
-connection as a message and does not implement XMPP protocol handling yet.
+The server uses the requested domain as its response `from` value and generates a unique stream
+ID. It logs the received stream header, sent stream header, sent stream features, and first
+received XML element. It then closes the connection. Authentication and other protocol handling
+are not implemented yet; `PLAIN` is advertised only as a placeholder so clients receive valid
+stream features.
