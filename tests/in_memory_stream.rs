@@ -125,6 +125,47 @@ async fn authenticates_plain_credentials_and_advertises_binding() {
     let response = String::from_utf8(response).unwrap();
     assert!(response.contains("alice@example.test/laptop"));
 
+    client
+        .write_all(
+            br#"<iq xmlns="jabber:client" type="get" from="alice@example.test/laptop" id="disco-info-1"><query xmlns="http://jabber.org/protocol/disco#info"/></iq>"#,
+        )
+        .await
+        .unwrap();
+    let response = read_until(&mut client, b"</iq>").await.unwrap();
+    let response = String::from_utf8(response).unwrap();
+    assert!(response.contains("type='result'"));
+    assert!(response.contains("id='disco-info-1'"));
+    assert!(response.contains("to='alice@example.test/laptop'"));
+    assert!(response.contains("<identity"));
+    assert!(response.contains("category='account'"));
+    assert!(response.contains("type='registered'"));
+    assert!(response.contains("var='http://jabber.org/protocol/disco#info'"));
+
+    client
+        .write_all(
+            br#"<iq xmlns="jabber:client" type="get" id="disco-items-1"><query xmlns="http://jabber.org/protocol/disco#items"/></iq>"#,
+        )
+        .await
+        .unwrap();
+    let response = read_until(&mut client, b"</iq>").await.unwrap();
+    let response = String::from_utf8(response).unwrap();
+    assert!(response.contains("type='result'"));
+    assert!(response.contains("id='disco-items-1'"));
+    assert!(response.contains("http://jabber.org/protocol/disco#items"));
+    assert!(!response.contains("<item"));
+
+    client
+        .write_all(
+            br#"<iq xmlns="jabber:client" type="get" id="unknown-1"><query xmlns="urn:example:unknown"/></iq>"#,
+        )
+        .await
+        .unwrap();
+    let response = read_until(&mut client, b"</iq>").await.unwrap();
+    let response = String::from_utf8(response).unwrap();
+    assert!(response.contains("type='error'"));
+    assert!(response.contains("id='unknown-1'"));
+    assert!(response.contains("<feature-not-implemented"));
+
     client.write_all(b"</stream:stream>").await.unwrap();
     assert!(task.await.unwrap().is_ok());
 }
