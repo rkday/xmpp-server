@@ -1,4 +1,5 @@
 mod auth;
+mod query_types;
 
 pub use auth::{AuthBackend, AuthBackendError, StubAuthBackend};
 

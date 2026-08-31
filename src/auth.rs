@@ -1,3 +1,4 @@
+use crate::query_types::IqDispatcher;
 use async_trait::async_trait;
 use futures::{SinkExt, StreamExt};
 use std::collections::BTreeMap;
@@ -166,6 +167,7 @@ async fn handle_authenticated_stream<Io>(
 where
     Io: AsyncBufRead + AsyncWrite + Unpin,
 {
+    let dispatcher = IqDispatcher::new(domain)?;
     let Some(message) = stream.next().await else {
         return Ok(());
     };
@@ -200,10 +202,23 @@ where
     // dropping the connection here makes clients remain in "Connecting".
     let _ = from;
     while let Some(message) = stream.next().await {
-        match message {
-            Ok(message) => println!("message from {peer}: {}", element_xml(&message)),
+        let message = match message {
+            Ok(message) => message,
             Err(ReadError::StreamFooterReceived) => return Ok(()),
             Err(error) => return Err(error.into()),
+        };
+
+        let iq = match Iq::try_from(message.clone()) {
+            Ok(iq) => iq,
+            Err(_) => {
+                println!("message from {peer}: {}", element_xml(&message));
+                continue;
+            }
+        };
+
+        if let Some(response) = dispatcher.dispatch(iq)? {
+            let response: Element = response.into();
+            stream.send(&response).await?;
         }
     }
 
